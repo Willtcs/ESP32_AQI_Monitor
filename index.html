@@ -954,6 +954,8 @@
     const MQTT_USER = 'willtcs';
     const MQTT_PASS = 'willtcs04';
     const TOPIC = 'env_monitor_s3/state';
+    const TOPIC_CMD = 'env_monitor_s3/cmd';
+    const TOPIC_RESP = 'env_monitor_s3/resp';
     const STORAGE_KEY = 'env_s3_history_v1';
     const TWO_DAYS_MS = 172800000;
 
@@ -1099,70 +1101,37 @@
       setTimeout(() => { if (el.textContent === msg) el.textContent = ''; }, 4000);
     }
 
-    // 若由 ESP32 本地網頁開啟可直接用相對路徑；否則透過已取得的 IP（或當前網址）呼叫 API
-    function getApiBase() {
-      if (location.protocol === 'http:' && location.hostname && location.hostname !== 'localhost') {
-        return '';
+    function publishCmd(payload) {
+      if (!client || !client.connected) {
+        return false;
       }
-      return lastIp ? `http://${lastIp}` : '';
+      client.publish(TOPIC_CMD, JSON.stringify(payload));
+      return true;
     }
 
-    async function loadDeviceSettings() {
-      const base = getApiBase();
-      if (!base && location.protocol !== 'http:') return;
-      try {
-        const res = await fetch(`${base}/api/settings`);
-        if (!res.ok) return;
-        const cfg = await res.json();
-        if (typeof cfg.tempOff === 'number') sTempOff.value = cfg.tempOff;
-        if (typeof cfg.humiOff === 'number') sHumiOff.value = cfg.humiOff;
-        if (typeof cfg.bright === 'number') sBright.value = cfg.bright;
-        if (typeof cfg.useF !== 'undefined') document.getElementById('sUseF').checked = !!cfg.useF;
-        if (typeof cfg.night !== 'undefined') document.getElementById('sNight').checked = !!cfg.night;
-        if (typeof cfg.blink !== 'undefined') document.getElementById('sBlink').checked = !!cfg.blink;
-        if (typeof cfg.led !== 'undefined') document.getElementById('sLed').checked = !!cfg.led;
-        if (typeof cfg.zh !== 'undefined') document.getElementById('sZh').checked = !!cfg.zh;
-        if (typeof cfg.ssid === 'string') document.getElementById('wifiSsid').value = cfg.ssid;
+    function loadDeviceSettings() {
+      if (!publishCmd({ cmd: 'get_settings' })) {
+        showToast(settingsToast, 'MQTT 尚未連線，無法讀取設定', true);
+      }
+    }
+
+    function handleMqttResp(d) {
+      if (!d || typeof d !== 'object') return;
+
+      if (d.type === 'settings') {
+        if (typeof d.tempOff === 'number') sTempOff.value = d.tempOff;
+        if (typeof d.humiOff === 'number') sHumiOff.value = d.humiOff;
+        if (typeof d.bright === 'number') sBright.value = d.bright;
+        if (typeof d.useF !== 'undefined') document.getElementById('sUseF').checked = !!d.useF;
+        if (typeof d.night !== 'undefined') document.getElementById('sNight').checked = !!d.night;
+        if (typeof d.blink !== 'undefined') document.getElementById('sBlink').checked = !!d.blink;
+        if (typeof d.led !== 'undefined') document.getElementById('sLed').checked = !!d.led;
+        if (typeof d.zh !== 'undefined') document.getElementById('sZh').checked = !!d.zh;
+        if (typeof d.ssid === 'string') document.getElementById('wifiSsid').value = d.ssid;
         updateSliderLabels();
-      } catch (e) {}
-    }
-
-    // 9. 儲存並套用至裝置
-    document.getElementById('btnSaveSettings').addEventListener('click', async () => {
-      const params = new URLSearchParams();
-      params.append('tempOff', sTempOff.value);
-      params.append('humiOff', sHumiOff.value);
-      params.append('bright', sBright.value);
-      params.append('useF', document.getElementById('sUseF').checked ? '1' : '0');
-      params.append('night', document.getElementById('sNight').checked ? '1' : '0');
-      params.append('blink', document.getElementById('sBlink').checked ? '1' : '0');
-      params.append('led', document.getElementById('sLed').checked ? '1' : '0');
-      params.append('zh', document.getElementById('sZh').checked ? '1' : '0');
-
-      const base = getApiBase();
-      try {
-        const res = await fetch(`${base}/api/settings`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: params.toString()
-        });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        showToast(settingsToast, '設定已儲存並套用至裝置');
-      } catch (e) {
-        showToast(settingsToast, '連線裝置失敗（請確認與 ESP32 同區網）', true);
-      }
-    });
-
-    // 10-1. 掃描 Wi-Fi
-    document.getElementById('btnScanWifi').addEventListener('click', async () => {
-      const base = getApiBase();
-      wifiScanList.innerHTML = '<div class="wifi-item" style="color:var(--text-muted)">掃描中...</div>';
-      wifiScanList.classList.add('open');
-      try {
-        const res = await fetch(`${base}/api/wifi/scan`);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const list = await res.json();
-        const nets = Array.isArray(list) ? list : (list.networks || []);
+      } else if (d.type === 'wifi_scan') {
+        const nets = Array.isArray(d.networks) ? d.networks : [];
+        wifiScanList.classList.add('open');
         if (!nets.length) {
           wifiScanList.innerHTML = '<div class="wifi-item" style="color:var(--text-muted)">找不到附近的 Wi-Fi</div>';
           return;
@@ -1180,13 +1149,47 @@
           });
           wifiScanList.appendChild(item);
         });
-      } catch (e) {
-        wifiScanList.innerHTML = '<div class="wifi-item" style="color:var(--status-red)">掃描失敗，請確認裝置連線狀態</div>';
+      } else if (d.type === 'toast') {
+        if (d.target === 'wifi') {
+          showToast(wifiToast, d.msg || '操作完成', !d.ok);
+        } else {
+          showToast(settingsToast, d.msg || '操作完成', !d.ok);
+        }
+      }
+    }
+
+    // 9. 儲存並套用至裝置 (MQTT)
+    document.getElementById('btnSaveSettings').addEventListener('click', () => {
+      const ok = publishCmd({
+        cmd: 'set_settings',
+        tempOff: parseFloat(sTempOff.value),
+        humiOff: parseInt(sHumiOff.value, 10),
+        bright: parseInt(sBright.value, 10),
+        useF: document.getElementById('sUseF').checked,
+        night: document.getElementById('sNight').checked,
+        blink: document.getElementById('sBlink').checked,
+        led: document.getElementById('sLed').checked,
+        zh: document.getElementById('sZh').checked
+      });
+      if (ok) {
+        showToast(settingsToast, '設定已透過 MQTT 送出，等待裝置確認...');
+      } else {
+        showToast(settingsToast, 'MQTT 尚未連線，無法儲存設定', true);
       }
     });
 
-    // 10-2. 儲存並重新連線 Wi-Fi
-    document.getElementById('btnSaveWifi').addEventListener('click', async () => {
+    // 10-1. 掃描 Wi-Fi (MQTT)
+    document.getElementById('btnScanWifi').addEventListener('click', () => {
+      wifiScanList.innerHTML = '<div class="wifi-item" style="color:var(--text-muted)">透過 MQTT 掃描中...</div>';
+      wifiScanList.classList.add('open');
+      const ok = publishCmd({ cmd: 'scan_wifi' });
+      if (!ok) {
+        wifiScanList.innerHTML = '<div class="wifi-item" style="color:var(--status-red)">MQTT 尚未連線，無法掃描</div>';
+      }
+    });
+
+    // 10-2. 儲存並重新連線 Wi-Fi (MQTT)
+    document.getElementById('btnSaveWifi').addEventListener('click', () => {
       const ssid = document.getElementById('wifiSsid').value.trim();
       const pass = document.getElementById('wifiPass').value;
       if (!ssid) {
@@ -1195,32 +1198,22 @@
       }
       if (!confirm(`確定要儲存「${ssid}」並讓 ESP32 重新連線 Wi-Fi 嗎？`)) return;
 
-      const params = new URLSearchParams();
-      params.append('ssid', ssid);
-      params.append('pass', pass);
-      const base = getApiBase();
-      try {
-        const res = await fetch(`${base}/api/wifi`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: params.toString()
-        });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        showToast(wifiToast, '已送出 Wi-Fi 設定，裝置即將重新連線');
-      } catch (e) {
-        showToast(wifiToast, '送出失敗，請確認與 ESP32 同區網', true);
+      const ok = publishCmd({ cmd: 'set_wifi', ssid, pass });
+      if (ok) {
+        showToast(wifiToast, '已透過 MQTT 送出 Wi-Fi 設定，裝置即將重新連線');
+      } else {
+        showToast(wifiToast, 'MQTT 尚未連線，無法送出設定', true);
       }
     });
 
-    // 11. 重啟 ESP32 裝置
-    document.getElementById('btnRebootEsp').addEventListener('click', async () => {
+    // 11. 重啟 ESP32 裝置 (MQTT)
+    document.getElementById('btnRebootEsp').addEventListener('click', () => {
       if (!confirm('確定要重新啟動 ESP32 裝置嗎？')) return;
-      const base = getApiBase();
-      try {
-        await fetch(`${base}/api/reboot`, { method: 'POST' });
-        alert('已送出重啟指令，裝置將於數秒內重新啟動。');
-      } catch (e) {
-        alert('送出重啟指令失敗，請確認與 ESP32 在同一區域網路。');
+      const ok = publishCmd({ cmd: 'reboot' });
+      if (ok) {
+        alert('已透過 MQTT 送出重啟指令，裝置將於數秒內重新啟動。');
+      } else {
+        alert('MQTT 尚未連線，無法送出重啟指令。');
       }
     });
 
@@ -1520,7 +1513,7 @@
       client.on('connect', () => {
         mqttStateText = 'MQTT OK';
         updateMeta('ok');
-        client.subscribe(TOPIC, (err) => {
+        client.subscribe([TOPIC, TOPIC_RESP], (err) => {
           if (err) {
             mqttStateText = '訂閱失敗';
             updateMeta('err');
@@ -1535,7 +1528,11 @@
       client.on('message', (topic, message) => {
         try {
           const json = JSON.parse(message.toString());
-          renderData(json);
+          if (topic === TOPIC_RESP) {
+            handleMqttResp(json);
+          } else {
+            renderData(json);
+          }
         } catch (e) {
           bannerStatus.textContent = '收到非 JSON 訊息';
         }
