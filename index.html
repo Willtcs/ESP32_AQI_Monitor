@@ -4,16 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="環境監測" />
   <meta name="theme-color" content="#070d14" />
-  <meta name="theme-color" content="#070d14" />
-  
-  <!-- 網頁分頁圖示 (Favicon) -->
   <link rel="icon" type="image/png" href="icon.png" />
-  <!-- iPhone 加入主畫面圖示 -->
   <link rel="apple-touch-icon" href="icon.png" />
-
   <title>EnvMonitor-S3 環境監測</title>
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
@@ -40,6 +35,17 @@
       color: var(--text-value);
       min-height: 100vh;
       padding: calc(12px + env(safe-area-inset-top)) 12px calc(76px + env(safe-area-inset-bottom));
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: env(safe-area-inset-top);
+      background: var(--bg);
+      z-index: 200;
     }
 
     .app {
@@ -97,7 +103,6 @@
       white-space: nowrap;
       text-align: right;
     }
-
     .banner-meta.ok { color: #9fc0d8; }
     .banner-meta.err { color: var(--status-red); }
 
@@ -203,8 +208,26 @@
       font-weight: 700;
       color: var(--text-cyan);
       margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* 感測標籤列 + 最右側匯出 CSV 按鈕 */
+    .chips-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 8px;
     }
     .trend-chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      flex: 1;
+    }
+    .range-chips {
       display: flex;
       gap: 6px;
       flex-wrap: wrap;
@@ -215,8 +238,9 @@
       border: 1px solid var(--divider-cyan);
       color: var(--text-muted);
       border-radius: 6px;
-      padding: 5px 10px;
-      font-size: 0.76rem;
+      padding: 5px 9px;
+      font-size: 0.74rem;
+      font-weight: 600;
       cursor: pointer;
     }
     .chip.active {
@@ -224,36 +248,274 @@
       color: var(--text-value);
       background: #13314d;
     }
+    .btn-csv {
+      background: #0d2a24;
+      border: 1px solid var(--status-green);
+      color: var(--status-green);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .btn-csv:active {
+      opacity: 0.8;
+    }
+
     canvas#trendCanvas {
       width: 100%;
-      height: 200px;
+      height: 230px;
       display: block;
       background: #08101a;
       border-radius: 8px;
       border: 1px solid var(--divider-cyan);
     }
+
     .setting-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 10px;
       padding: 10px 0;
       border-bottom: 1px solid var(--divider-cyan);
       font-size: 0.84rem;
     }
     .setting-row:last-child { border-bottom: none; }
     .setting-label { color: var(--text-muted); }
+    .setting-title { color: var(--text-value); font-weight: 600; font-size: 0.85rem; }
+    .setting-sub { color: var(--text-muted); font-size: 0.72rem; margin-top: 2px; }
     .setting-val { color: var(--text-value); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    /* 設定頁滑桿與數值 */
+    .slider-block {
+      padding: 10px 0;
+      border-bottom: 1px solid var(--divider-cyan);
+    }
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .slider-val {
+      color: var(--text-cyan);
+      font-weight: 700;
+      font-size: 0.88rem;
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="range"].range-input {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 7px;
+      border-radius: 999px;
+      background: #08101a;
+      border: 1px solid var(--divider-cyan);
+      outline: none;
+    }
+    input[type="range"].range-input::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--text-cyan);
+      border: 2px solid #0c1622;
+      cursor: pointer;
+    }
+
+    /* 開關 Switch */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 46px;
+      height: 26px;
+      flex-shrink: 0;
+    }
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .switch-slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background-color: #162a3d;
+      border: 1px solid var(--divider-cyan);
+      transition: .25s;
+      border-radius: 999px;
+    }
+    .switch-slider::before {
+      position: absolute;
+      content: "";
+      height: 18px;
+      width: 18px;
+      left: 3px;
+      bottom: 3px;
+      background-color: #9fc0d8;
+      transition: .25s;
+      border-radius: 50%;
+    }
+    .switch input:checked + .switch-slider {
+      background-color: rgba(56, 168, 224, 0.25);
+      border-color: var(--text-cyan);
+    }
+    .switch input:checked + .switch-slider::before {
+      transform: translateX(20px);
+      background-color: var(--text-cyan);
+    }
+
+    /* 輸入框與 Wi-Fi 清單 */
+    .form-group {
+      margin-bottom: 10px;
+    }
+    .form-label {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+      font-weight: 600;
+    }
+    .text-input, .select-input {
+      width: 100%;
+      background: #08101a;
+      border: 1px solid var(--divider-cyan);
+      color: var(--text-value);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.86rem;
+      outline: none;
+    }
+    .text-input:focus, .select-input:focus {
+      border-color: var(--text-cyan);
+    }
+    .wifi-list {
+      display: none;
+      margin-top: 6px;
+      max-height: 150px;
+      overflow-y: auto;
+      border: 1px solid var(--divider-cyan);
+      border-radius: 8px;
+      background: #08101a;
+    }
+    .wifi-list.open { display: block; }
+    .wifi-item {
+      padding: 8px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.82rem;
+      border-bottom: 1px solid rgba(20, 78, 116, 0.45);
+      cursor: pointer;
+    }
+    .wifi-item:last-child { border-bottom: none; }
+    .wifi-item:active { background: #13314d; }
+
+    /* 按鈕樣式 */
     .btn {
       background: var(--btn-bg);
       border: 1px solid var(--border-cyan);
       color: var(--text-cyan);
       border-radius: 8px;
-      padding: 8px 14px;
-      font-size: 0.82rem;
-      font-weight: 600;
+      padding: 10px 14px;
+      font-size: 0.84rem;
+      font-weight: 700;
       cursor: pointer;
       width: 100%;
       margin-top: 8px;
+    }
+    .btn:active { opacity: 0.85; }
+    .btn-primary {
+      background: #103552;
+      border-color: var(--text-cyan);
+      color: #e6f6ff;
+    }
+    .btn-success {
+      background: #0d2a24;
+      border-color: var(--status-green);
+      color: var(--status-green);
+    }
+    .btn-danger {
+      background: rgba(226, 78, 78, 0.12);
+      border-color: var(--status-red);
+      color: var(--status-red);
+    }
+    .btn-sm {
+      width: auto;
+      margin-top: 0;
+      padding: 5px 10px;
+      font-size: 0.74rem;
+    }
+
+    .toast-msg {
+      margin-top: 8px;
+      font-size: 0.78rem;
+      color: var(--status-green);
+      text-align: center;
+      min-height: 16px;
+    }
+    .toast-msg.err { color: var(--status-red); }
+
+    /* 匯出 CSV 確認彈窗 */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 7, 12, 0.78);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 300;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+    .modal-box {
+      width: 100%;
+      max-width: 320px;
+      background: var(--card-bg);
+      border: 1.5px solid var(--border-cyan);
+      border-radius: 12px;
+      padding: 18px 16px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+    .modal-title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text-cyan);
+      margin-bottom: 8px;
+    }
+    .modal-desc {
+      font-size: 0.84rem;
+      color: var(--text-value);
+      line-height: 1.5;
+      margin-bottom: 16px;
+    }
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+    }
+    .modal-btn {
+      flex: 1;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid var(--divider-cyan);
+    }
+    .modal-btn.cancel {
+      background: var(--btn-bg);
+      color: var(--text-muted);
+    }
+    .modal-btn.confirm {
+      background: #0d2a24;
+      border-color: var(--status-green);
+      color: var(--status-green);
     }
 
     /* 底部 3 分頁導覽列 */
@@ -450,23 +712,172 @@
     <!-- 分頁 2：趨勢 -->
     <section id="page-trends" class="tab-page">
       <div class="panel">
-        <div class="panel-title">即時趨勢紀錄（最多保留 60 筆）</div>
-        <div class="trend-chips" id="trendChips">
-          <button class="chip active" data-key="co2">CO2</button>
-          <button class="chip" data-key="pm25">PM2.5</button>
-          <button class="chip" data-key="temp">溫度</button>
-          <button class="chip" data-key="humi">濕度</button>
-          <button class="chip" data-key="noise">噪音</button>
-          <button class="chip" data-key="ch2oMg">CH2O</button>
-          <button class="chip" data-key="voc">VOC</button>
+        <div class="panel-title">歷史趨勢圖</div>
+
+        <!-- 感測項目 + 最右側匯出 CSV 按鈕 -->
+        <div class="chips-header">
+          <div class="trend-chips" id="trendChips">
+            <button class="chip active" data-key="co2">CO2</button>
+            <button class="chip" data-key="pm25">PM2.5</button>
+            <button class="chip" data-key="temp">溫度</button>
+            <button class="chip" data-key="humi">濕度</button>
+            <button class="chip" data-key="noise">噪音</button>
+            <button class="chip" data-key="ch2oMg">CH2O</button>
+            <button class="chip" data-key="voc">VOC</button>
+            <button class="chip" data-key="nox">NOx</button>
+          </div>
+          <button id="btnExportCsv" class="btn-csv">匯出 CSV</button>
         </div>
-        <canvas id="trendCanvas" width="600" height="200"></canvas>
+
+        <!-- 時間範圍：1分鐘、3小時、6小時、12小時、1天、2天 -->
+        <div class="range-chips" id="rangeChips">
+          <button class="chip active" data-ms="60000" data-label="1分鐘">1分鐘</button>
+          <button class="chip" data-ms="10800000" data-label="3小時">3小時</button>
+          <button class="chip" data-ms="21600000" data-label="6小時">6小時</button>
+          <button class="chip" data-ms="43200000" data-label="12小時">12小時</button>
+          <button class="chip" data-ms="86400000" data-label="1天">1天</button>
+          <button class="chip" data-ms="172800000" data-label="2天">2天</button>
+        </div>
+
+        <canvas id="trendCanvas" width="600" height="230"></canvas>
         <div id="trendSummary" class="card-unit" style="margin-top:8px; margin-bottom:0;">等待數據寫入...</div>
       </div>
     </section>
 
     <!-- 分頁 3：SETTING -->
     <section id="page-setting" class="tab-page">
+      <!-- 感測器校正與顯示設定 -->
+      <div class="panel">
+        <div class="panel-title">
+          <span>裝置校正與顯示設定</span>
+          <span style="font-size:0.72rem; color:var(--text-muted); font-weight:500;">ESP32 設定</span>
+        </div>
+
+        <!-- 1. 溫度校正 -->
+        <div class="slider-block">
+          <div class="slider-header">
+            <div>
+              <div class="setting-title">1. 溫度校正</div>
+              <div class="setting-sub">Temperature Offset (-5.0 ~ +5.0 °C)</div>
+            </div>
+            <span id="lblTempOff" class="slider-val">0.0 °C</span>
+          </div>
+          <input type="range" id="sTempOff" class="range-input" min="-5" max="5" step="0.1" value="0" />
+        </div>
+
+        <!-- 2. 濕度校正 -->
+        <div class="slider-block">
+          <div class="slider-header">
+            <div>
+              <div class="setting-title">2. 濕度校正</div>
+              <div class="setting-sub">Humidity Offset (-15 ~ +15 %)</div>
+            </div>
+            <span id="lblHumiOff" class="slider-val">0 %</span>
+          </div>
+          <input type="range" id="sHumiOff" class="range-input" min="-15" max="15" step="1" value="0" />
+        </div>
+
+        <!-- 3. 螢幕背光亮度 -->
+        <div class="slider-block">
+          <div class="slider-header">
+            <div>
+              <div class="setting-title">3. 螢幕背光亮度</div>
+              <div class="setting-sub">Screen Brightness (10 ~ 100%)</div>
+            </div>
+            <span id="lblBright" class="slider-val">80 %</span>
+          </div>
+          <input type="range" id="sBright" class="range-input" min="10" max="100" step="5" value="80" />
+        </div>
+
+        <!-- 4. 華氏溫度 (°F) -->
+        <div class="setting-row">
+          <div>
+            <div class="setting-title">4. 華氏溫度 (°F)</div>
+            <div class="setting-sub">切換裝置溫度顯示單位為 °F</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="sUseF" />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+
+        <!-- 5. 夜間模式 -->
+        <div class="setting-row">
+          <div>
+            <div class="setting-title">5. 夜間模式</div>
+            <div class="setting-sub">自動降低背光亮度減少干擾</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="sNight" />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+
+        <!-- 6. 警示閃爍 -->
+        <div class="setting-row">
+          <div>
+            <div class="setting-title">6. 警示閃爍</div>
+            <div class="setting-sub">數值超標時螢幕警示閃爍提醒</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="sBlink" checked />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+
+        <!-- 7. 狀態燈號 -->
+        <div class="setting-row">
+          <div>
+            <div class="setting-title">7. 狀態燈號</div>
+            <div class="setting-sub">啟用裝置 LED / 狀態指示燈</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="sLed" checked />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+
+        <!-- 8. 螢幕繁體中文 -->
+        <div class="setting-row">
+          <div>
+            <div class="setting-title">8. 螢幕繁體中文</div>
+            <div class="setting-sub">ESP32 螢幕介面使用繁體中文顯示</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="sZh" checked />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+
+        <!-- 9. 儲存並套用至裝置 -->
+        <button class="btn btn-primary" id="btnSaveSettings">儲存並套用至裝置</button>
+        <div id="settingsToast" class="toast-msg"></div>
+      </div>
+
+      <!-- 10. Wi-Fi 網路設定 -->
+      <div class="panel">
+        <div class="panel-title">
+          <span>10. Wi-Fi 網路設定</span>
+          <button type="button" class="btn btn-sm" id="btnScanWifi">掃描 Wi-Fi</button>
+        </div>
+
+        <div id="wifiScanList" class="wifi-list"></div>
+
+        <div class="form-group" style="margin-top: 8px;">
+          <label class="form-label" for="wifiSsid">Wi-Fi 名稱 (SSID)</label>
+          <input type="text" id="wifiSsid" class="text-input" placeholder="輸入或從上方掃描清單選擇 SSID" autocomplete="off" />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="wifiPass">Wi-Fi 密碼</label>
+          <input type="password" id="wifiPass" class="text-input" placeholder="輸入 Wi-Fi 密碼" autocomplete="new-password" />
+        </div>
+
+        <button class="btn btn-success" id="btnSaveWifi">儲存並重新連線 Wi-Fi</button>
+        <div id="wifiToast" class="toast-msg"></div>
+      </div>
+
+      <!-- 連線資訊 -->
       <div class="panel">
         <div class="panel-title">連線資訊</div>
         <div class="setting-row">
@@ -482,12 +893,34 @@
           <span id="set-ip" class="setting-val">--</span>
         </div>
         <div class="setting-row">
+          <span class="setting-label">已儲存歷史筆數</span>
+          <span id="set-count" class="setting-val">0</span>
+        </div>
+        <div class="setting-row">
           <span class="setting-label">最後更新時間</span>
           <span id="set-time" class="setting-val">--:--:--</span>
         </div>
         <button class="btn" id="btnReconnect">重新連線 MQTT</button>
       </div>
+
+      <!-- 11. 重啟 ESP32 裝置 -->
+      <div class="panel">
+        <div class="panel-title">系統操作</div>
+        <button class="btn btn-danger" id="btnRebootEsp">11. 重啟 ESP32 裝置</button>
+      </div>
     </section>
+  </div>
+
+  <!-- 匯出 CSV 確認小視窗 -->
+  <div id="csvModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-title">匯出 CSV 檔案</div>
+      <div id="csvModalDesc" class="modal-desc">確定要下載目前的歷史趨勢紀錄嗎？</div>
+      <div class="modal-actions">
+        <button id="btnCsvCancel" class="modal-btn cancel">取消</button>
+        <button id="btnCsvConfirm" class="modal-btn confirm">確認下載</button>
+      </div>
+    </div>
   </div>
 
   <!-- 底部 3 分頁導覽列 -->
@@ -521,20 +954,32 @@
     const MQTT_USER = 'willtcs';
     const MQTT_PASS = 'willtcs04';
     const TOPIC = 'env_monitor_s3/state';
+    const STORAGE_KEY = 'env_s3_history_v1';
+    const TWO_DAYS_MS = 172800000;
 
     const bannerStatus = document.getElementById('bannerStatus');
     const bannerMeta = document.getElementById('bannerMeta');
     const setMqttEl = document.getElementById('set-mqtt');
     const setIpEl = document.getElementById('set-ip');
     const setTimeEl = document.getElementById('set-time');
+    const setCountEl = document.getElementById('set-count');
 
     let lastIp = '';
     let mqttStateText = '連線中...';
     let selectedTrend = 'co2';
-    const MAX_POINTS = 60;
-    const historyData = {
-      co2: [], pm25: [], temp: [], humi: [], noise: [], ch2oMg: [], voc: []
-    };
+    let selectedRangeMs = 60000;
+    let selectedRangeLabel = '1分鐘';
+
+    // 載入本機歷史紀錄（保留最近 2 天）
+    let historyRecords = [];
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      const cutoff = Date.now() - TWO_DAYS_MS;
+      historyRecords = Array.isArray(saved) ? saved.filter(r => r && r.t >= cutoff) : [];
+    } catch (e) {
+      historyRecords = [];
+    }
+    setCountEl.textContent = historyRecords.length;
 
     // 底部分頁切換
     document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -543,6 +988,7 @@
         document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b === btn));
         document.querySelectorAll('.tab-page').forEach(p => p.classList.toggle('active', p.id === 'page-' + tab));
         if (tab === 'trends') drawTrend();
+        if (tab === 'setting') loadDeviceSettings();
       });
     });
 
@@ -553,6 +999,229 @@
         document.querySelectorAll('#trendChips .chip').forEach(c => c.classList.toggle('active', c === chip));
         drawTrend();
       });
+    });
+
+    // 時間範圍切換
+    document.querySelectorAll('#rangeChips .chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        selectedRangeMs = Number(chip.dataset.ms);
+        selectedRangeLabel = chip.dataset.label;
+        document.querySelectorAll('#rangeChips .chip').forEach(c => c.classList.toggle('active', c === chip));
+        drawTrend();
+      });
+    });
+
+    // 匯出 CSV 小視窗控制
+    const csvModal = document.getElementById('csvModal');
+    const csvModalDesc = document.getElementById('csvModalDesc');
+
+    document.getElementById('btnExportCsv').addEventListener('click', () => {
+      const filtered = getFilteredRecords();
+      csvModalDesc.textContent = `是否下載「${selectedRangeLabel}」範圍的 CSV 歷史紀錄？（共 ${filtered.length} 筆資料）`;
+      csvModal.classList.add('open');
+    });
+
+    document.getElementById('btnCsvCancel').addEventListener('click', () => {
+      csvModal.classList.remove('open');
+    });
+
+    csvModal.addEventListener('click', (e) => {
+      if (e.target === csvModal) csvModal.classList.remove('open');
+    });
+
+    document.getElementById('btnCsvConfirm').addEventListener('click', () => {
+      csvModal.classList.remove('open');
+      exportCsv();
+    });
+
+    function getFilteredRecords() {
+      const cutoff = Date.now() - selectedRangeMs;
+      return historyRecords.filter(r => r.t >= cutoff);
+    }
+
+    function exportCsv() {
+      const rows = getFilteredRecords();
+      const header = '時間,溫度(°C),濕度(%),噪音(dBA),PM1.0,PM2.5,PM10,CO2(PPM),VOC,NOx,CH2O(mg/m3)\n';
+      const body = rows.map(r => {
+        const ts = new Date(r.t).toLocaleString('zh-TW', { hour12: false }).replace(',', '');
+        return [
+          ts,
+          r.temp ?? '',
+          r.humi ?? '',
+          r.noise ?? '',
+          r.pm1 ?? '',
+          r.pm25 ?? '',
+          r.pm10 ?? '',
+          r.co2 ?? '',
+          r.voc ?? '',
+          r.nox ?? '',
+          r.ch2oMg ?? ''
+        ].join(',');
+      }).join('\n');
+
+      const blob = new Blob(['\uFEFF' + header + body], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `env_monitor_${selectedRangeLabel}_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    // === SETTING 分頁控制邏輯 ===
+    const sTempOff = document.getElementById('sTempOff');
+    const sHumiOff = document.getElementById('sHumiOff');
+    const sBright = document.getElementById('sBright');
+    const lblTempOff = document.getElementById('lblTempOff');
+    const lblHumiOff = document.getElementById('lblHumiOff');
+    const lblBright = document.getElementById('lblBright');
+    const settingsToast = document.getElementById('settingsToast');
+    const wifiToast = document.getElementById('wifiToast');
+    const wifiScanList = document.getElementById('wifiScanList');
+
+    function updateSliderLabels() {
+      const tVal = parseFloat(sTempOff.value);
+      lblTempOff.textContent = (tVal > 0 ? '+' : '') + tVal.toFixed(1) + ' °C';
+      const hVal = parseInt(sHumiOff.value, 10);
+      lblHumiOff.textContent = (hVal > 0 ? '+' : '') + hVal + ' %';
+      lblBright.textContent = sBright.value + ' %';
+    }
+    sTempOff.addEventListener('input', updateSliderLabels);
+    sHumiOff.addEventListener('input', updateSliderLabels);
+    sBright.addEventListener('input', updateSliderLabels);
+    updateSliderLabels();
+
+    function showToast(el, msg, isErr) {
+      el.textContent = msg;
+      el.className = 'toast-msg' + (isErr ? ' err' : '');
+      setTimeout(() => { if (el.textContent === msg) el.textContent = ''; }, 4000);
+    }
+
+    // 若由 ESP32 本地網頁開啟可直接用相對路徑；否則透過已取得的 IP（或當前網址）呼叫 API
+    function getApiBase() {
+      if (location.protocol === 'http:' && location.hostname && location.hostname !== 'localhost') {
+        return '';
+      }
+      return lastIp ? `http://${lastIp}` : '';
+    }
+
+    async function loadDeviceSettings() {
+      const base = getApiBase();
+      if (!base && location.protocol !== 'http:') return;
+      try {
+        const res = await fetch(`${base}/api/settings`);
+        if (!res.ok) return;
+        const cfg = await res.json();
+        if (typeof cfg.tempOff === 'number') sTempOff.value = cfg.tempOff;
+        if (typeof cfg.humiOff === 'number') sHumiOff.value = cfg.humiOff;
+        if (typeof cfg.bright === 'number') sBright.value = cfg.bright;
+        if (typeof cfg.useF !== 'undefined') document.getElementById('sUseF').checked = !!cfg.useF;
+        if (typeof cfg.night !== 'undefined') document.getElementById('sNight').checked = !!cfg.night;
+        if (typeof cfg.blink !== 'undefined') document.getElementById('sBlink').checked = !!cfg.blink;
+        if (typeof cfg.led !== 'undefined') document.getElementById('sLed').checked = !!cfg.led;
+        if (typeof cfg.zh !== 'undefined') document.getElementById('sZh').checked = !!cfg.zh;
+        if (typeof cfg.ssid === 'string') document.getElementById('wifiSsid').value = cfg.ssid;
+        updateSliderLabels();
+      } catch (e) {}
+    }
+
+    // 9. 儲存並套用至裝置
+    document.getElementById('btnSaveSettings').addEventListener('click', async () => {
+      const params = new URLSearchParams();
+      params.append('tempOff', sTempOff.value);
+      params.append('humiOff', sHumiOff.value);
+      params.append('bright', sBright.value);
+      params.append('useF', document.getElementById('sUseF').checked ? '1' : '0');
+      params.append('night', document.getElementById('sNight').checked ? '1' : '0');
+      params.append('blink', document.getElementById('sBlink').checked ? '1' : '0');
+      params.append('led', document.getElementById('sLed').checked ? '1' : '0');
+      params.append('zh', document.getElementById('sZh').checked ? '1' : '0');
+
+      const base = getApiBase();
+      try {
+        const res = await fetch(`${base}/api/settings`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: params.toString()
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        showToast(settingsToast, '設定已儲存並套用至裝置');
+      } catch (e) {
+        showToast(settingsToast, '連線裝置失敗（請確認與 ESP32 同區網）', true);
+      }
+    });
+
+    // 10-1. 掃描 Wi-Fi
+    document.getElementById('btnScanWifi').addEventListener('click', async () => {
+      const base = getApiBase();
+      wifiScanList.innerHTML = '<div class="wifi-item" style="color:var(--text-muted)">掃描中...</div>';
+      wifiScanList.classList.add('open');
+      try {
+        const res = await fetch(`${base}/api/wifi/scan`);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const list = await res.json();
+        const nets = Array.isArray(list) ? list : (list.networks || []);
+        if (!nets.length) {
+          wifiScanList.innerHTML = '<div class="wifi-item" style="color:var(--text-muted)">找不到附近的 Wi-Fi</div>';
+          return;
+        }
+        wifiScanList.innerHTML = '';
+        nets.forEach(n => {
+          const item = document.createElement('div');
+          item.className = 'wifi-item';
+          const ssid = typeof n === 'string' ? n : (n.ssid || '');
+          const rssi = (typeof n === 'object' && typeof n.rssi === 'number') ? `${n.rssi} dBm` : '';
+          item.innerHTML = `<span>${ssid}</span><span style="color:var(--text-muted);font-size:0.74rem;">${rssi}</span>`;
+          item.addEventListener('click', () => {
+            document.getElementById('wifiSsid').value = ssid;
+            wifiScanList.classList.remove('open');
+          });
+          wifiScanList.appendChild(item);
+        });
+      } catch (e) {
+        wifiScanList.innerHTML = '<div class="wifi-item" style="color:var(--status-red)">掃描失敗，請確認裝置連線狀態</div>';
+      }
+    });
+
+    // 10-2. 儲存並重新連線 Wi-Fi
+    document.getElementById('btnSaveWifi').addEventListener('click', async () => {
+      const ssid = document.getElementById('wifiSsid').value.trim();
+      const pass = document.getElementById('wifiPass').value;
+      if (!ssid) {
+        showToast(wifiToast, '請先輸入 Wi-Fi 名稱 (SSID)', true);
+        return;
+      }
+      if (!confirm(`確定要儲存「${ssid}」並讓 ESP32 重新連線 Wi-Fi 嗎？`)) return;
+
+      const params = new URLSearchParams();
+      params.append('ssid', ssid);
+      params.append('pass', pass);
+      const base = getApiBase();
+      try {
+        const res = await fetch(`${base}/api/wifi`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: params.toString()
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        showToast(wifiToast, '已送出 Wi-Fi 設定，裝置即將重新連線');
+      } catch (e) {
+        showToast(wifiToast, '送出失敗，請確認與 ESP32 同區網', true);
+      }
+    });
+
+    // 11. 重啟 ESP32 裝置
+    document.getElementById('btnRebootEsp').addEventListener('click', async () => {
+      if (!confirm('確定要重新啟動 ESP32 裝置嗎？')) return;
+      const base = getApiBase();
+      try {
+        await fetch(`${base}/api/reboot`, { method: 'POST' });
+        alert('已送出重啟指令，裝置將於數秒內重新啟動。');
+      } catch (e) {
+        alert('送出重啟指令失敗，請確認與 ESP32 在同一區域網路。');
+      }
     });
 
     function updateMeta(cls) {
@@ -581,52 +1250,120 @@
       bar.className = 'progress-fill ' + (level || '');
     }
 
-    function pushHistory(key, val) {
-      if (typeof val !== 'number' || Number.isNaN(val)) return;
-      const arr = historyData[key];
-      arr.push(val);
-      if (arr.length > MAX_POINTS) arr.shift();
+    function formatAxisVal(v, key) {
+      if (key === 'ch2oMg') return v.toFixed(3);
+      if (key === 'temp' || key === 'humi' || key === 'noise') return v.toFixed(1);
+      return Math.round(v).toString();
     }
 
     function drawTrend() {
       const canvas = document.getElementById('trendCanvas');
       const ctx = canvas.getContext('2d');
-      const arr = historyData[selectedTrend] || [];
       const w = canvas.width, h = canvas.height;
       ctx.clearRect(0, 0, w, h);
 
-      // 背景格線
-      ctx.strokeStyle = 'rgba(20, 78, 116, 0.35)';
-      ctx.lineWidth = 1;
-      for (let i = 1; i < 4; i++) {
-        const y = (h / 4) * i;
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-      }
-
+      const records = getFilteredRecords().filter(r => typeof r[selectedTrend] === 'number' && !Number.isNaN(r[selectedTrend]));
       const summary = document.getElementById('trendSummary');
-      if (arr.length < 2) {
-        summary.textContent = '目前筆數：' + arr.length + '（至少需要 2 筆才能繪製折線）';
+
+      const padLeft = 56;
+      const padRight = 16;
+      const padTop = 18;
+      const padBottom = 28;
+      const plotW = w - padLeft - padRight;
+      const plotH = h - padTop - padBottom;
+
+      if (records.length < 2) {
+        ctx.fillStyle = '#6e8fa8';
+        ctx.font = '14px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`「${selectedRangeLabel}」資料累積中（目前 ${records.length} 筆）`, w / 2, h / 2);
+        summary.textContent = `時間範圍：${selectedRangeLabel} ｜ 筆數：${records.length}（至少需要 2 筆才能繪製折線）`;
         return;
       }
 
-      const min = Math.min(...arr);
-      const max = Math.max(...arr);
-      const span = (max - min) || 1;
-      const pad = 16;
+      const values = records.map(r => r[selectedTrend]);
+      let min = Math.min(...values);
+      let max = Math.max(...values);
+      if (min === max) {
+        const delta = selectedTrend === 'ch2oMg' ? 0.01 : 1;
+        min -= delta;
+        max += delta;
+      }
+      const span = max - min;
+
+      const steps = 4;
+      ctx.font = '12px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+
+      for (let i = 0; i <= steps; i++) {
+        const ratio = i / steps;
+        const y = padTop + plotH * ratio;
+        const val = max - span * ratio;
+
+        ctx.strokeStyle = 'rgba(20, 78, 116, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padLeft, y);
+        ctx.lineTo(w - padRight, y);
+        ctx.stroke();
+
+        ctx.fillStyle = '#8cb0ca';
+        ctx.fillText(formatAxisVal(val, selectedTrend), padLeft - 8, y);
+      }
 
       ctx.strokeStyle = '#38a8e0';
       ctx.lineWidth = 2.5;
+      ctx.lineJoin = 'round';
       ctx.beginPath();
-      arr.forEach((v, idx) => {
-        const x = pad + ((w - pad * 2) * idx) / (arr.length - 1);
-        const y = h - pad - ((h - pad * 2) * (v - min)) / span;
+      records.forEach((r, idx) => {
+        const x = padLeft + (plotW * idx) / (records.length - 1);
+        const y = padTop + plotH - ((plotH * (r[selectedTrend] - min)) / span);
         if (idx === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       });
       ctx.stroke();
 
-      const last = arr[arr.length - 1];
-      summary.textContent = `筆數：${arr.length} ｜ 最小：${min.toFixed(2)} ｜ 最大：${max.toFixed(2)} ｜ 最新：${last.toFixed(2)}`;
+      ctx.fillStyle = '#6e8fa8';
+      ctx.font = '11px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textBaseline = 'top';
+      ctx.textAlign = 'left';
+      ctx.fillText(new Date(records[0].t).toLocaleTimeString('zh-Hant', { hour12: false }), padLeft, h - 18);
+      ctx.textAlign = 'right';
+      ctx.fillText(new Date(records[records.length - 1].t).toLocaleTimeString('zh-Hant', { hour12: false }), w - padRight, h - 18);
+
+      const last = values[values.length - 1];
+      summary.textContent = `範圍：${selectedRangeLabel} ｜ 筆數：${records.length} ｜ 最小：${formatAxisVal(min, selectedTrend)} ｜ 最大：${formatAxisVal(max, selectedTrend)} ｜ 最新：${formatAxisVal(last, selectedTrend)}`;
+    }
+
+    function saveRecord(d) {
+      const now = Date.now();
+      const rec = {
+        t: now,
+        temp: typeof d.temp === 'number' ? d.temp : null,
+        humi: typeof d.humi === 'number' ? d.humi : null,
+        noise: typeof d.noise === 'number' ? d.noise : null,
+        pm1: d.pmReady ? d.pm1 : null,
+        pm25: d.pmReady ? d.pm25 : null,
+        pm10: d.pmReady ? d.pm10 : null,
+        co2: (d.co2Ready && typeof d.co2 === 'number') ? d.co2 : null,
+        voc: typeof d.voc === 'number' ? d.voc : null,
+        nox: typeof d.nox === 'number' ? d.nox : null,
+        ch2oMg: (d.ch2oReady && typeof d.ch2oMg === 'number') ? d.ch2oMg : null
+      };
+      historyRecords.push(rec);
+
+      const cutoff = now - TWO_DAYS_MS;
+      while (historyRecords.length > 0 && historyRecords[0].t < cutoff) {
+        historyRecords.shift();
+      }
+      if (historyRecords.length > 2000) {
+        historyRecords.shift();
+      }
+      setCountEl.textContent = historyRecords.length;
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(historyRecords));
+      } catch (e) {}
     }
 
     function renderData(d) {
@@ -653,7 +1390,6 @@
         const tC = typeof d.tempC === 'number' ? d.tempC : d.temp;
         const tLv = tC > 32 ? 'red' : ((tC > 28 || tC < 18) ? 'amber' : 'green');
         setLevel('dot-temp', 'val-temp', tLv);
-        pushHistory('temp', d.temp);
       } else {
         document.getElementById('val-temp').textContent = '--.-';
         setLevel('dot-temp', 'val-temp', 'amber');
@@ -664,7 +1400,6 @@
         document.getElementById('val-humi').textContent = d.humi.toFixed(1);
         const hLv = d.humi > 80 ? 'red' : ((d.humi > 70 || d.humi < 35) ? 'amber' : 'green');
         setLevel('dot-humi', 'val-humi', hLv);
-        pushHistory('humi', d.humi);
       } else {
         document.getElementById('val-humi').textContent = '--.-';
         setLevel('dot-humi', 'val-humi', 'amber');
@@ -676,7 +1411,6 @@
       if (noiseReady) {
         document.getElementById('val-noise').textContent = d.noise.toFixed(1);
         noiseLv = d.noise >= 75 ? 'red' : (d.noise >= 60 ? 'amber' : 'green');
-        pushHistory('noise', d.noise);
       } else {
         document.getElementById('val-noise').textContent = 'N/A';
       }
@@ -698,7 +1432,6 @@
         setBar('bar-pm1', d.pm1, 0, 60, pm1Lv, true);
         setBar('bar-pm25', d.pm25, 0, 100, pm25Lv, true);
         setBar('bar-pm10', d.pm10, 0, 150, pm10Lv, true);
-        pushHistory('pm25', d.pm25);
       } else {
         ['pm1', 'pm25', 'pm10'].forEach(k => {
           document.getElementById('val-' + k).textContent = '---';
@@ -713,7 +1446,6 @@
       if (co2Ready) {
         document.getElementById('val-co2').textContent = Math.round(d.co2);
         co2Lv = d.co2 >= 1500 ? 'red' : (d.co2 >= 1000 ? 'amber' : 'green');
-        pushHistory('co2', d.co2);
       } else {
         document.getElementById('val-co2').textContent = 'WAIT';
       }
@@ -726,7 +1458,6 @@
       if (vocReady) {
         document.getElementById('val-voc').textContent = Math.round(d.voc);
         vocLv = d.voc >= 250 ? 'red' : (d.voc >= 150 ? 'amber' : 'green');
-        pushHistory('voc', d.voc);
       } else {
         document.getElementById('val-voc').textContent = '---';
       }
@@ -753,13 +1484,14 @@
         const ppbText = typeof d.ch2oPpb === 'number' ? ` (${Math.round(d.ch2oPpb)} ppb)` : '';
         document.getElementById('unit-ch2o').textContent = 'mg/m³' + ppbText;
         ch2oLv = d.ch2oMg >= 0.12 ? 'red' : (d.ch2oMg >= 0.08 ? 'amber' : 'green');
-        pushHistory('ch2oMg', d.ch2oMg);
       } else {
         document.getElementById('val-ch2o').textContent = 'WAIT';
         document.getElementById('unit-ch2o').textContent = 'mg/m³';
       }
       setLevel('dot-ch2o', 'val-ch2o', ch2oLv);
       setBar('bar-ch2o', d.ch2oMg || 0, 0, 0.2, ch2oLv, ch2oReady);
+
+      saveRecord(d);
 
       const now = new Date();
       setTimeEl.textContent = now.toLocaleTimeString('zh-Hant', { hour12: false });
