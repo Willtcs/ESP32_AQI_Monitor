@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="環境監測" />
@@ -10,16 +10,16 @@
   <title>EnvMonitor-S3 環境監測</title>
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
-    /* ESP32S3_v4 深海午夜藍儀表板色盤 */
     :root {
       --bg: #070d14;
       --card-bg: #0c1622;
+      --nav-bg: #09121c;
       --btn-bg: #0f2032;
       --border-cyan: #186c9e;
       --divider-cyan: #144e74;
       --text-value: #d8e4ee;
       --text-cyan: #38a8e0;
-      --text-muted: #6084a0;
+      --text-muted: #6e8fa8;
       --status-green: #2ecc71;
       --status-amber: #e8b030;
       --status-red: #e24e4e;
@@ -32,11 +32,11 @@
       background: var(--bg);
       color: var(--text-value);
       min-height: 100vh;
-      padding: 12px;
+      padding: 12px 12px calc(76px + env(safe-area-inset-bottom));
     }
 
-    .dashboard {
-      max-width: 960px;
+    .app {
+      max-width: 680px;
       margin: 0 auto;
       display: flex;
       flex-direction: column;
@@ -45,105 +45,93 @@
 
     /* 頂部狀態列 */
     .top-banner {
-      background: var(--card-bg);
+      background: linear-gradient(180deg, #101c28 0%, #0b1520 100%);
       border: 1.5px solid var(--status-amber);
-      border-radius: 7px;
-      padding: 10px 14px;
+      border-radius: 10px;
+      padding: 11px 14px;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
+      gap: 8px;
+      box-shadow: 0 0 12px rgba(232, 176, 48, 0.12);
+    }
+
+    .banner-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .banner-icon {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      background: linear-gradient(135deg, #2b86d6, #7a4ce0);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      flex-shrink: 0;
     }
 
     .banner-status {
       font-size: 0.95rem;
-      font-weight: 600;
+      font-weight: 700;
       color: var(--text-cyan);
-      letter-spacing: 0.3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
-    .banner-right {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .mqtt-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 0.78rem;
-      padding: 4px 10px;
-      border-radius: 5px;
-      background: var(--btn-bg);
-      border: 1px solid var(--border-cyan);
-      color: var(--text-cyan);
-    }
-
-    .mqtt-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--status-amber);
-    }
-    .mqtt-badge.connected .mqtt-dot { background: var(--status-green); box-shadow: 0 0 6px var(--status-green); }
-    .mqtt-badge.error .mqtt-dot { background: var(--status-red); }
-
-    .meta-bar {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.78rem;
+    .banner-meta {
+      font-size: 0.72rem;
       color: var(--text-muted);
-      padding: 0 4px;
+      white-space: nowrap;
+      text-align: right;
     }
 
-    /* 三欄儀表板網格 (桌面 3 欄，手機 1 欄/2 欄自適應) */
-    .grid-3col {
+    .banner-meta.ok { color: #9fc0d8; }
+    .banner-meta.err { color: var(--status-red); }
+
+    /* 分頁容器 */
+    .tab-page { display: none; }
+    .tab-page.active { display: block; }
+
+    /* 一行 2 個區塊 */
+    .grid-2col {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 10px;
-    }
-
-    @media (max-width: 680px) {
-      .grid-3col {
-        grid-template-columns: repeat(2, 1fr);
-      }
-      .span-mobile {
-        grid-column: 1 / -1;
-      }
-    }
-
-    @media (max-width: 420px) {
-      .grid-3col {
-        grid-template-columns: 1fr;
-      }
     }
 
     .card {
       background: var(--card-bg);
       border: 1px solid var(--border-cyan);
-      border-radius: 7px;
-      padding: 12px 14px;
+      border-radius: 10px;
+      padding: 11px 12px 10px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      min-height: 104px;
+      min-height: 108px;
     }
 
     .card-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 6px;
+      gap: 6px;
+      margin-bottom: 4px;
     }
 
     .card-title {
-      font-size: 0.85rem;
+      font-size: 0.78rem;
       font-weight: 700;
       color: var(--text-cyan);
-      letter-spacing: 0.6px;
+      letter-spacing: 0.3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .status-dot {
@@ -151,51 +139,38 @@
       height: 9px;
       border-radius: 50%;
       background: var(--text-muted);
+      flex-shrink: 0;
     }
-
     .status-dot.green { background: var(--status-green); }
     .status-dot.amber { background: var(--status-amber); }
     .status-dot.red   { background: var(--status-red); animation: blink 1.2s infinite; }
 
-    .card-body {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 6px;
-      margin: 4px 0;
-    }
-
     .card-value {
-      font-size: 2rem;
+      font-size: 1.85rem;
       font-weight: 700;
       color: var(--text-value);
       font-variant-numeric: tabular-nums;
-      line-height: 1.1;
+      line-height: 1.15;
+      margin: 2px 0;
     }
-
     .card-value.amber { color: var(--status-amber); }
     .card-value.red   { color: var(--status-red); animation: blink 1.2s infinite; }
 
     .card-unit {
-      font-size: 0.78rem;
+      font-size: 0.72rem;
       color: var(--text-muted);
       font-weight: 500;
+      margin-bottom: 6px;
     }
 
-    .card-unit.cyan {
-      color: var(--text-cyan);
-    }
-
-    /* 迷你進度條 (CO2, CH2O) */
     .progress-track {
       width: 100%;
-      height: 9px;
+      height: 7px;
       border-radius: 999px;
-      background: var(--card-bg);
-      border: 1px solid var(--border-cyan);
-      padding: 1px;
-      margin-top: 8px;
+      background: #08101a;
+      border: 1px solid #164f75;
       overflow: hidden;
+      margin-top: auto;
     }
 
     .progress-fill {
@@ -205,207 +180,385 @@
       background: var(--status-green);
       transition: width 0.3s ease, background-color 0.3s ease;
     }
-
     .progress-fill.amber { background: var(--status-amber); }
-    .progress-fill.red   { background: var(--status-red); animation: blink 1.2s infinite; }
+    .progress-fill.red   { background: var(--status-red); }
 
-    /* VOC / NOx 合併卡片 */
-    .split-row {
+    /* 趨勢頁 & 設定頁 */
+    .panel {
+      background: var(--card-bg);
+      border: 1px solid var(--border-cyan);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 10px;
+    }
+    .panel-title {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text-cyan);
+      margin-bottom: 10px;
+    }
+    .trend-chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .chip {
+      background: var(--btn-bg);
+      border: 1px solid var(--divider-cyan);
+      color: var(--text-muted);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 0.76rem;
+      cursor: pointer;
+    }
+    .chip.active {
+      border-color: var(--text-cyan);
+      color: var(--text-value);
+      background: #13314d;
+    }
+    canvas#trendCanvas {
+      width: 100%;
+      height: 200px;
+      display: block;
+      background: #08101a;
+      border-radius: 8px;
+      border: 1px solid var(--divider-cyan);
+    }
+    .setting-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 7px 0;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--divider-cyan);
+      font-size: 0.84rem;
     }
-
-    .split-divider {
-      height: 1px;
-      background: var(--divider-cyan);
-      width: 100%;
-    }
-
-    .split-label {
-      font-size: 0.85rem;
-      color: var(--text-muted);
+    .setting-row:last-child { border-bottom: none; }
+    .setting-label { color: var(--text-muted); }
+    .setting-val { color: var(--text-value); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .btn {
+      background: var(--btn-bg);
+      border: 1px solid var(--border-cyan);
+      color: var(--text-cyan);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 0.82rem;
       font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+      margin-top: 8px;
     }
 
-    .split-val {
-      font-size: 1.15rem;
-      font-weight: 700;
-      color: var(--text-value);
-      font-variant-numeric: tabular-nums;
+    /* 底部 3 分頁導覽列 */
+    .bottom-nav {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(9, 18, 28, 0.96);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid var(--divider-cyan);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+      z-index: 100;
     }
 
-    .split-val.amber { color: var(--status-amber); }
-    .split-val.red   { color: var(--status-red); }
+    .nav-btn {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 4px 0;
+    }
+    .nav-btn svg {
+      width: 22px;
+      height: 22px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .nav-btn.active {
+      color: var(--text-cyan);
+    }
 
     @keyframes blink {
       0%, 49% { opacity: 1; }
-      50%, 100% { opacity: 0.25; }
+      50%, 100% { opacity: 0.3; }
     }
   </style>
 </head>
 <body>
-  <div class="dashboard">
+  <div class="app">
     <!-- 頂部狀態列 -->
     <header class="top-banner">
-      <div id="bannerStatus" class="banner-status">狀態: 等待連線...</div>
-      <div class="banner-right">
-        <div id="ipBadge" class="mqtt-badge" style="display:none;">IP: --</div>
-        <div id="mqttBadge" class="mqtt-badge">
-          <span class="mqtt-dot"></span>
-          <span id="mqttText">連線中...</span>
-        </div>
+      <div class="banner-left">
+        <div class="banner-icon">☁️</div>
+        <div id="bannerStatus" class="banner-status">狀態: 等待連線...</div>
       </div>
+      <div id="bannerMeta" class="banner-meta">連線中...</div>
     </header>
 
-    <div class="meta-bar">
-      <span>主題：env_monitor_s3/state</span>
-      <span id="lastUpdate">等待數據...</span>
-    </div>
+    <!-- 分頁 1：儀表板 (一行 2 欄) -->
+    <main id="page-dashboard" class="tab-page active">
+      <div class="grid-2col">
+        <!-- 溫度 TEMP -->
+        <section class="card">
+          <div>
+            <div class="card-header">
+              <span class="card-title">溫度 TEMP</span>
+              <span id="dot-temp" class="status-dot"></span>
+            </div>
+            <div id="val-temp" class="card-value">--.-</div>
+          </div>
+          <div id="unit-temp" class="card-unit">°C</div>
+        </section>
 
-    <!-- 三欄儀表板（完全對應 ESP32S3_v4 螢幕配置） -->
-    <main class="grid-3col">
-      <!-- CO2 (有進度條) -->
-      <section class="card">
-        <div class="card-header">
-          <span class="card-title">CO2</span>
-          <span id="dot-co2" class="status-dot"></span>
-        </div>
-        <div class="card-body">
-          <span id="val-co2" class="card-value">WAIT</span>
-          <span class="card-unit cyan">PPM</span>
-        </div>
-        <div class="progress-track">
-          <div id="bar-co2" class="progress-fill"></div>
-        </div>
-      </section>
+        <!-- 濕度 HUMIDITY -->
+        <section class="card">
+          <div>
+            <div class="card-header">
+              <span class="card-title">濕度 HUMIDITY</span>
+              <span id="dot-humi" class="status-dot"></span>
+            </div>
+            <div id="val-humi" class="card-value">--.-</div>
+          </div>
+          <div class="card-unit">% RH</div>
+        </section>
 
-      <!-- PM2.5 (無進度條) -->
-      <section class="card">
-        <div class="card-header">
-          <span class="card-title">PM2.5</span>
-          <span id="dot-pm25" class="status-dot"></span>
-        </div>
-        <div class="card-body">
-          <span class="card-unit">ug/m3</span>
-          <span id="val-pm25" class="card-value">---</span>
-        </div>
-      </section>
+        <!-- 噪音 NOISE -->
+        <section class="card">
+          <div>
+            <div class="card-header">
+              <span class="card-title">噪音 NOISE</span>
+              <span id="dot-noise" class="status-dot"></span>
+            </div>
+            <div id="val-noise" class="card-value">N/A</div>
+            <div class="card-unit">dBA</div>
+          </div>
+          <div class="progress-track"><div id="bar-noise" class="progress-fill"></div></div>
+        </section>
 
-      <!-- 溫度 (TEMP) -->
-      <section class="card">
-        <div class="card-header">
-          <span class="card-title">溫度 TEMP</span>
-          <span id="dot-temp" class="status-dot"></span>
-        </div>
-        <div class="card-body">
-          <span id="val-temp" class="card-value">--.-</span>
-          <span id="unit-temp" class="card-unit cyan">°C</span>
-        </div>
-      </section>
+        <!-- PM1.0 -->
+        <section class="card">
+          <div>
+            <div class="card-header">
+              <span class="card-title">PM1.0</span>
+              <span id="dot-pm1" class="status-dot"></span>
+            </div>
+            <div id="val-pm1" class="card-value">---</div>
+            <div class="card-unit">µg/m³</div>
+          </div>
+          <div class="progress-track"><div id="bar-pm1" class="progress-fill"></div></div>
+        </section>
 
-      <!-- CH2O (有進度條) -->
-      <section class="card">
-        <div class="card-header">
-          <span class="card-title">CH2O</span>
-          <span id="dot-ch2o" class="status-dot"></span>
-        </div>
-        <div class="card-body">
-          <span class="card-unit">mg/m3</span>
-          <span id="val-ch2o" class="card-value" style="font-size:1.65rem;">WAIT</span>
-        </div>
-        <div class="progress-track">
-          <div id="bar-ch2o" class="progress-fill"></div>
-        </div>
-      </section>
+        <!-- PM2.5 -->
+        <section class="card">
+          <div>
+            <div class="card-header">
+              <span class="card-title">PM2.5</span>
+              <span id="dot-pm25" class="status-dot"></span>
+            </div>
+            <div id="val-pm25" class="card-value">---</div>
+            <div class="card-unit">µg/m³</div>
+          </div>
+          <div class="progress-track"><div id="bar-pm25" class="progress-fill"></div></div>
+        </section>
 
-      <!-- PM1 (無進度條) -->
-      <section class="card">
-        <div class="card-header">
-          <span class="card-title">PM1</span>
-          <span id="dot-pm1" class="status-dot"></span>
-        </div>
-        <div class="card-body">
-          <span class="card-unit">ug/m3</span>
-          <span id="val-pm1" class="card-value">---</span>
-        </div>
-      </section>
+        <!-- PM10 -->
+        <section class="card">
+          <div>
+            <div class="card-header">
+              <span class="card-title">PM10</span>
+              <span id="dot-pm10" class="status-dot"></span>
+            </div>
+            <div id="val-pm10" class="card-value">---</div>
+            <div class="card-unit">µg/m³</div>
+          </div>
+          <div class="progress-track"><div id="bar-pm10" class="progress-fill"></div></div>
+        </section>
 
-      <!-- 濕度 (HUMIDITY) -->
-      <section class="card">
-        <div class="card-header">
-          <span class="card-title">濕度 HUMIDITY</span>
-          <span id="dot-humi" class="status-dot"></span>
-        </div>
-        <div class="card-body">
-          <span id="val-humi" class="card-value">--.-</span>
-          <span class="card-unit cyan">%</span>
-        </div>
-      </section>
+        <!-- 二氧化碳 CO2 -->
+        <section class="card">
+          <div>
+            <div class="card-header">
+              <span class="card-title">二氧化碳 CO2</span>
+              <span id="dot-co2" class="status-dot"></span>
+            </div>
+            <div id="val-co2" class="card-value">WAIT</div>
+            <div class="card-unit">PPM</div>
+          </div>
+          <div class="progress-track"><div id="bar-co2" class="progress-fill"></div></div>
+        </section>
 
-      <!-- 噪音 (NOISE，無進度條) -->
-      <section class="card">
-        <div class="card-header">
-          <span class="card-title">噪音 NOISE</span>
-          <span id="dot-noise" class="status-dot"></span>
-        </div>
-        <div class="card-body">
-          <span class="card-unit">dBA</span>
-          <span id="val-noise" class="card-value">N/A</span>
-        </div>
-      </section>
+        <!-- VOC 指數 -->
+        <section class="card">
+          <div>
+            <div class="card-header">
+              <span class="card-title">VOC 指數</span>
+              <span id="dot-voc" class="status-dot"></span>
+            </div>
+            <div id="val-voc" class="card-value">---</div>
+            <div class="card-unit">Index</div>
+          </div>
+          <div class="progress-track"><div id="bar-voc" class="progress-fill"></div></div>
+        </section>
 
-      <!-- PM10 (無進度條) -->
-      <section class="card">
-        <div class="card-header">
-          <span class="card-title">PM10</span>
-          <span id="dot-pm10" class="status-dot"></span>
-        </div>
-        <div class="card-body">
-          <span class="card-unit">ug/m3</span>
-          <span id="val-pm10" class="card-value">---</span>
-        </div>
-      </section>
+        <!-- NOx 指數 -->
+        <section class="card">
+          <div>
+            <div class="card-header">
+              <span class="card-title">NOx 指數</span>
+              <span id="dot-nox" class="status-dot"></span>
+            </div>
+            <div id="val-nox" class="card-value">---</div>
+            <div class="card-unit">Index</div>
+          </div>
+          <div class="progress-track"><div id="bar-nox" class="progress-fill"></div></div>
+        </section>
 
-      <!-- VOC / NOx 合併卡片 -->
-      <section class="card span-mobile" style="justify-content:center;">
-        <div class="split-row">
-          <span class="split-label">VOC</span>
-          <span id="val-voc" class="split-val">---</span>
-        </div>
-        <div class="split-divider"></div>
-        <div class="split-row">
-          <span class="split-label">NOx</span>
-          <span id="val-nox" class="split-val">---</span>
-        </div>
-      </section>
+        <!-- 甲醛 CH2O -->
+        <section class="card">
+          <div>
+            <div class="card-header">
+              <span class="card-title">甲醛 CH2O</span>
+              <span id="dot-ch2o" class="status-dot"></span>
+            </div>
+            <div id="val-ch2o" class="card-value">WAIT</div>
+            <div id="unit-ch2o" class="card-unit">mg/m³</div>
+          </div>
+          <div class="progress-track"><div id="bar-ch2o" class="progress-fill"></div></div>
+        </section>
+      </div>
     </main>
+
+    <!-- 分頁 2：趨勢 -->
+    <section id="page-trends" class="tab-page">
+      <div class="panel">
+        <div class="panel-title">即時趨勢紀錄（最多保留 60 筆）</div>
+        <div class="trend-chips" id="trendChips">
+          <button class="chip active" data-key="co2">CO2</button>
+          <button class="chip" data-key="pm25">PM2.5</button>
+          <button class="chip" data-key="temp">溫度</button>
+          <button class="chip" data-key="humi">濕度</button>
+          <button class="chip" data-key="noise">噪音</button>
+          <button class="chip" data-key="ch2oMg">CH2O</button>
+          <button class="chip" data-key="voc">VOC</button>
+        </div>
+        <canvas id="trendCanvas" width="600" height="200"></canvas>
+        <div id="trendSummary" class="card-unit" style="margin-top:8px; margin-bottom:0;">等待數據寫入...</div>
+      </div>
+    </section>
+
+    <!-- 分頁 3：SETTING -->
+    <section id="page-setting" class="tab-page">
+      <div class="panel">
+        <div class="panel-title">連線資訊</div>
+        <div class="setting-row">
+          <span class="setting-label">MQTT 狀態</span>
+          <span id="set-mqtt" class="setting-val">連線中...</span>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">訂閱主題</span>
+          <span class="setting-val">env_monitor_s3/state</span>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">裝置 IP</span>
+          <span id="set-ip" class="setting-val">--</span>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">最後更新時間</span>
+          <span id="set-time" class="setting-val">--:--:--</span>
+        </div>
+        <button class="btn" id="btnReconnect">重新連線 MQTT</button>
+      </div>
+    </section>
   </div>
 
+  <!-- 底部 3 分頁導覽列 -->
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-tab="dashboard">
+      <svg viewBox="0 0 24 24">
+        <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+        <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+        <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+        <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+      </svg>
+      <span>儀表板</span>
+    </button>
+    <button class="nav-btn" data-tab="trends">
+      <svg viewBox="0 0 24 24">
+        <polyline points="2 12 7 12 10 5 14 19 17 12 22 12"></polyline>
+      </svg>
+      <span>趨勢</span>
+    </button>
+    <button class="nav-btn" data-tab="setting">
+      <svg viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+      </svg>
+      <span>SETTING</span>
+    </button>
+  </nav>
+
   <script>
-    // ====== EMQX 連線設定 ======
     const MQTT_URL = 'wss://f11c6cf2.ala.asia-southeast1.emqxsl.com:8084/mqtt';
     const MQTT_USER = 'willtcs';
     const MQTT_PASS = 'willtcs04';
     const TOPIC = 'env_monitor_s3/state';
 
     const bannerStatus = document.getElementById('bannerStatus');
-    const ipBadge = document.getElementById('ipBadge');
-    const mqttBadge = document.getElementById('mqttBadge');
-    const mqttText = document.getElementById('mqttText');
-    const lastUpdateEl = document.getElementById('lastUpdate');
+    const bannerMeta = document.getElementById('bannerMeta');
+    const setMqttEl = document.getElementById('set-mqtt');
+    const setIpEl = document.getElementById('set-ip');
+    const setTimeEl = document.getElementById('set-time');
 
-    function setMqttStatus(state, text) {
-      mqttBadge.className = 'mqtt-badge ' + state;
-      mqttText.textContent = text;
+    let lastIp = '';
+    let mqttStateText = '連線中...';
+    let selectedTrend = 'co2';
+    const MAX_POINTS = 60;
+    const historyData = {
+      co2: [], pm25: [], temp: [], humi: [], noise: [], ch2oMg: [], voc: []
+    };
+
+    // 底部分頁切換
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tab = btn.dataset.tab;
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.tab-page').forEach(p => p.classList.toggle('active', p.id === 'page-' + tab));
+        if (tab === 'trends') drawTrend();
+      });
+    });
+
+    // 趨勢項目切換
+    document.querySelectorAll('#trendChips .chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        selectedTrend = chip.dataset.key;
+        document.querySelectorAll('#trendChips .chip').forEach(c => c.classList.toggle('active', c === chip));
+        drawTrend();
+      });
+    });
+
+    function updateMeta(cls) {
+      bannerMeta.textContent = (lastIp ? lastIp + ' • ' : '') + mqttStateText;
+      bannerMeta.className = 'banner-meta ' + (cls || '');
+      setMqttEl.textContent = mqttStateText;
     }
 
     function setLevel(dotId, valId, level) {
       const dot = document.getElementById(dotId);
       const val = document.getElementById(valId);
-      if (dot) dot.className = 'status-dot ' + level;
-      if (val) val.className = val.className.replace(/\b(amber|red)\b/g, '').trim() + (level === 'amber' || level === 'red' ? ' ' + level : '');
+      if (dot) dot.className = 'status-dot ' + (level || '');
+      if (val) val.className = 'card-value' + (level === 'amber' || level === 'red' ? ' ' + level : '');
     }
 
     function setBar(barId, value, minV, maxV, level, ready) {
@@ -418,11 +571,58 @@
       }
       const pct = Math.max(4, Math.min(100, ((value - minV) / (maxV - minV)) * 100));
       bar.style.width = pct.toFixed(1) + '%';
-      bar.className = 'progress-fill ' + level;
+      bar.className = 'progress-fill ' + (level || '');
+    }
+
+    function pushHistory(key, val) {
+      if (typeof val !== 'number' || Number.isNaN(val)) return;
+      const arr = historyData[key];
+      arr.push(val);
+      if (arr.length > MAX_POINTS) arr.shift();
+    }
+
+    function drawTrend() {
+      const canvas = document.getElementById('trendCanvas');
+      const ctx = canvas.getContext('2d');
+      const arr = historyData[selectedTrend] || [];
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      // 背景格線
+      ctx.strokeStyle = 'rgba(20, 78, 116, 0.35)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i < 4; i++) {
+        const y = (h / 4) * i;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+
+      const summary = document.getElementById('trendSummary');
+      if (arr.length < 2) {
+        summary.textContent = '目前筆數：' + arr.length + '（至少需要 2 筆才能繪製折線）';
+        return;
+      }
+
+      const min = Math.min(...arr);
+      const max = Math.max(...arr);
+      const span = (max - min) || 1;
+      const pad = 16;
+
+      ctx.strokeStyle = '#38a8e0';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      arr.forEach((v, idx) => {
+        const x = pad + ((w - pad * 2) * idx) / (arr.length - 1);
+        const y = h - pad - ((h - pad * 2) * (v - min)) / span;
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      const last = arr[arr.length - 1];
+      summary.textContent = `筆數：${arr.length} ｜ 最小：${min.toFixed(2)} ｜ 最大：${max.toFixed(2)} ｜ 最新：${last.toFixed(2)}`;
     }
 
     function renderData(d) {
-      // 頂部狀態列
       if (d.status) {
         bannerStatus.textContent = d.status;
         if (d.status.includes('過高') && !d.status.includes('偏高')) {
@@ -434,8 +634,70 @@
         }
       }
       if (d.ip) {
-        ipBadge.style.display = 'inline-flex';
-        ipBadge.textContent = 'IP: ' + d.ip;
+        lastIp = d.ip;
+        setIpEl.textContent = d.ip;
+        updateMeta('ok');
+      }
+
+      // 溫度
+      document.getElementById('unit-temp').textContent = d.unit || '°C';
+      if (typeof d.temp === 'number') {
+        document.getElementById('val-temp').textContent = d.temp.toFixed(1);
+        const tC = typeof d.tempC === 'number' ? d.tempC : d.temp;
+        const tLv = tC > 32 ? 'red' : ((tC > 28 || tC < 18) ? 'amber' : 'green');
+        setLevel('dot-temp', 'val-temp', tLv);
+        pushHistory('temp', d.temp);
+      } else {
+        document.getElementById('val-temp').textContent = '--.-';
+        setLevel('dot-temp', 'val-temp', 'amber');
+      }
+
+      // 濕度
+      if (typeof d.humi === 'number') {
+        document.getElementById('val-humi').textContent = d.humi.toFixed(1);
+        const hLv = d.humi > 80 ? 'red' : ((d.humi > 70 || d.humi < 35) ? 'amber' : 'green');
+        setLevel('dot-humi', 'val-humi', hLv);
+        pushHistory('humi', d.humi);
+      } else {
+        document.getElementById('val-humi').textContent = '--.-';
+        setLevel('dot-humi', 'val-humi', 'amber');
+      }
+
+      // 噪音
+      const noiseReady = typeof d.noise === 'number';
+      let noiseLv = '';
+      if (noiseReady) {
+        document.getElementById('val-noise').textContent = d.noise.toFixed(1);
+        noiseLv = d.noise >= 75 ? 'red' : (d.noise >= 60 ? 'amber' : 'green');
+        pushHistory('noise', d.noise);
+      } else {
+        document.getElementById('val-noise').textContent = 'N/A';
+      }
+      setLevel('dot-noise', 'val-noise', noiseLv);
+      setBar('bar-noise', d.noise || 0, 30, 90, noiseLv, noiseReady);
+
+      // PM1 / PM2.5 / PM10
+      const pmReady = !!d.pmReady;
+      if (pmReady) {
+        const pm1Lv = d.pm1 >= 35 ? 'red' : (d.pm1 >= 15 ? 'amber' : 'green');
+        const pm25Lv = d.pm25 >= 55 ? 'red' : (d.pm25 >= 25 ? 'amber' : 'green');
+        const pm10Lv = d.pm10 >= 100 ? 'red' : (d.pm10 >= 50 ? 'amber' : 'green');
+        document.getElementById('val-pm1').textContent = d.pm1;
+        document.getElementById('val-pm25').textContent = d.pm25;
+        document.getElementById('val-pm10').textContent = d.pm10;
+        setLevel('dot-pm1', 'val-pm1', pm1Lv);
+        setLevel('dot-pm25', 'val-pm25', pm25Lv);
+        setLevel('dot-pm10', 'val-pm10', pm10Lv);
+        setBar('bar-pm1', d.pm1, 0, 60, pm1Lv, true);
+        setBar('bar-pm25', d.pm25, 0, 100, pm25Lv, true);
+        setBar('bar-pm10', d.pm10, 0, 150, pm10Lv, true);
+        pushHistory('pm25', d.pm25);
+      } else {
+        ['pm1', 'pm25', 'pm10'].forEach(k => {
+          document.getElementById('val-' + k).textContent = '---';
+          setLevel('dot-' + k, 'val-' + k, '');
+          setBar('bar-' + k, 0, 0, 100, '', false);
+        });
       }
 
       // CO2
@@ -444,131 +706,105 @@
       if (co2Ready) {
         document.getElementById('val-co2').textContent = Math.round(d.co2);
         co2Lv = d.co2 >= 1500 ? 'red' : (d.co2 >= 1000 ? 'amber' : 'green');
+        pushHistory('co2', d.co2);
       } else {
         document.getElementById('val-co2').textContent = 'WAIT';
       }
       setLevel('dot-co2', 'val-co2', co2Lv);
       setBar('bar-co2', d.co2 || 0, 400, 2000, co2Lv, co2Ready);
 
-      // CH2O (mg/m3)
+      // VOC
+      const vocReady = typeof d.voc === 'number';
+      let vocLv = '';
+      if (vocReady) {
+        document.getElementById('val-voc').textContent = Math.round(d.voc);
+        vocLv = d.voc >= 250 ? 'red' : (d.voc >= 150 ? 'amber' : 'green');
+        pushHistory('voc', d.voc);
+      } else {
+        document.getElementById('val-voc').textContent = '---';
+      }
+      setLevel('dot-voc', 'val-voc', vocLv);
+      setBar('bar-voc', d.voc || 0, 0, 400, vocLv, vocReady);
+
+      // NOx
+      const noxReady = typeof d.nox === 'number';
+      let noxLv = '';
+      if (noxReady) {
+        document.getElementById('val-nox').textContent = Math.round(d.nox);
+        noxLv = d.nox >= 100 ? 'red' : (d.nox >= 20 ? 'amber' : 'green');
+      } else {
+        document.getElementById('val-nox').textContent = '---';
+      }
+      setLevel('dot-nox', 'val-nox', noxLv);
+      setBar('bar-nox', d.nox || 0, 0, 150, noxLv, noxReady);
+
+      // CH2O
       const ch2oReady = !!d.ch2oReady && typeof d.ch2oMg === 'number';
       let ch2oLv = '';
       if (ch2oReady) {
         document.getElementById('val-ch2o').textContent = d.ch2oMg.toFixed(3);
+        const ppbText = typeof d.ch2oPpb === 'number' ? ` (${Math.round(d.ch2oPpb)} ppb)` : '';
+        document.getElementById('unit-ch2o').textContent = 'mg/m³' + ppbText;
         ch2oLv = d.ch2oMg >= 0.12 ? 'red' : (d.ch2oMg >= 0.08 ? 'amber' : 'green');
+        pushHistory('ch2oMg', d.ch2oMg);
       } else {
         document.getElementById('val-ch2o').textContent = 'WAIT';
+        document.getElementById('unit-ch2o').textContent = 'mg/m³';
       }
       setLevel('dot-ch2o', 'val-ch2o', ch2oLv);
       setBar('bar-ch2o', d.ch2oMg || 0, 0, 0.2, ch2oLv, ch2oReady);
 
-      // NOISE
-      const noiseReady = typeof d.noise === 'number';
-      let noiseLv = '';
-      if (noiseReady) {
-        document.getElementById('val-noise').textContent = d.noise.toFixed(1);
-        noiseLv = d.noise >= 75 ? 'red' : (d.noise >= 60 ? 'amber' : 'green');
-      } else {
-        document.getElementById('val-noise').textContent = 'N/A';
-      }
-      setLevel('dot-noise', 'val-noise', noiseLv);
-
-      // PM2.5 / PM1 / PM10
-      const pmReady = !!d.pmReady;
-      const pm25El = document.getElementById('val-pm25');
-      const pm1El = document.getElementById('val-pm1');
-      const pm10El = document.getElementById('val-pm10');
-      if (pmReady) {
-        pm25El.textContent = d.pm25;
-        pm1El.textContent = d.pm1;
-        pm10El.textContent = d.pm10;
-        setLevel('dot-pm25', 'val-pm25', d.pm25 >= 55 ? 'red' : (d.pm25 >= 25 ? 'amber' : 'green'));
-        setLevel('dot-pm1',  'val-pm1',  d.pm1 >= 35 ? 'red' : (d.pm1 >= 15 ? 'amber' : 'green'));
-        setLevel('dot-pm10', 'val-pm10', d.pm10 >= 100 ? 'red' : (d.pm10 >= 50 ? 'amber' : 'green'));
-      } else {
-        pm25El.textContent = '---';
-        pm1El.textContent = '---';
-        pm10El.textContent = '---';
-        setLevel('dot-pm25', 'val-pm25', '');
-        setLevel('dot-pm1',  'val-pm1',  '');
-        setLevel('dot-pm10', 'val-pm10', '');
-      }
-
-      // TEMP
-      document.getElementById('unit-temp').textContent = d.unit || '°C';
-      const tempReady = typeof d.temp === 'number';
-      if (tempReady) {
-        document.getElementById('val-temp').textContent = d.temp.toFixed(1);
-        const tC = typeof d.tempC === 'number' ? d.tempC : d.temp;
-        const tLv = tC > 32 ? 'red' : ((tC > 28 || tC < 18) ? 'amber' : 'green');
-        setLevel('dot-temp', 'val-temp', tLv);
-      } else {
-        document.getElementById('val-temp').textContent = '--.-';
-        setLevel('dot-temp', 'val-temp', 'amber');
-      }
-
-      // HUMIDITY
-      const humiReady = typeof d.humi === 'number';
-      if (humiReady) {
-        document.getElementById('val-humi').textContent = d.humi.toFixed(1);
-        const hLv = d.humi > 80 ? 'red' : ((d.humi > 70 || d.humi < 35) ? 'amber' : 'green');
-        setLevel('dot-humi', 'val-humi', hLv);
-      } else {
-        document.getElementById('val-humi').textContent = '--.-';
-        setLevel('dot-humi', 'val-humi', 'amber');
-      }
-
-      // VOC / NOx
-      const vocEl = document.getElementById('val-voc');
-      if (typeof d.voc === 'number') {
-        vocEl.textContent = Math.round(d.voc) + ' Idx';
-        vocEl.className = 'split-val ' + (d.voc >= 250 ? 'red' : (d.voc >= 150 ? 'amber' : ''));
-      } else {
-        vocEl.textContent = '---';
-        vocEl.className = 'split-val';
-      }
-
-      const noxEl = document.getElementById('val-nox');
-      if (typeof d.nox === 'number') {
-        noxEl.textContent = Math.round(d.nox) + ' Idx';
-        noxEl.className = 'split-val ' + (d.nox >= 100 ? 'red' : (d.nox >= 20 ? 'amber' : ''));
-      } else {
-        noxEl.textContent = '---';
-        noxEl.className = 'split-val';
-      }
-
       const now = new Date();
-      lastUpdateEl.textContent = '更新：' + now.toLocaleTimeString('zh-Hant', { hour12: false });
+      setTimeEl.textContent = now.toLocaleTimeString('zh-Hant', { hour12: false });
+
+      if (document.getElementById('page-trends').classList.contains('active')) {
+        drawTrend();
+      }
     }
 
-    const client = mqtt.connect(MQTT_URL, {
-      username: MQTT_USER,
-      password: MQTT_PASS,
-      clientId: 'env_webapp_' + Math.random().toString(16).slice(2, 10),
-      clean: true,
-      reconnectPeriod: 3000,
-      connectTimeout: 10000
-    });
-
-    client.on('connect', () => {
-      setMqttStatus('connected', '已連線');
-      client.subscribe(TOPIC, (err) => {
-        if (err) setMqttStatus('error', '訂閱失敗');
-      });
-    });
-
-    client.on('reconnect', () => setMqttStatus('', '重連中...'));
-    client.on('error', () => setMqttStatus('error', '連線錯誤'));
-    client.on('offline', () => setMqttStatus('error', '已離線'));
-
-    client.on('message', (topic, message) => {
-      try {
-        const json = JSON.parse(message.toString());
-        renderData(json);
-      } catch (e) {
-        bannerStatus.textContent = '收到非 JSON 訊息';
+    let client = null;
+    function connectMqtt() {
+      if (client) {
+        try { client.end(true); } catch (e) {}
       }
-    });
+      mqttStateText = '連線中...';
+      updateMeta('');
+      client = mqtt.connect(MQTT_URL, {
+        username: MQTT_USER,
+        password: MQTT_PASS,
+        clientId: 'env_webapp_' + Math.random().toString(16).slice(2, 10),
+        clean: true,
+        reconnectPeriod: 3000,
+        connectTimeout: 10000
+      });
+
+      client.on('connect', () => {
+        mqttStateText = 'MQTT OK';
+        updateMeta('ok');
+        client.subscribe(TOPIC, (err) => {
+          if (err) {
+            mqttStateText = '訂閱失敗';
+            updateMeta('err');
+          }
+        });
+      });
+
+      client.on('reconnect', () => { mqttStateText = '重連中...'; updateMeta(''); });
+      client.on('error', () => { mqttStateText = '連線錯誤'; updateMeta('err'); });
+      client.on('offline', () => { mqttStateText = '已離線'; updateMeta('err'); });
+
+      client.on('message', (topic, message) => {
+        try {
+          const json = JSON.parse(message.toString());
+          renderData(json);
+        } catch (e) {
+          bannerStatus.textContent = '收到非 JSON 訊息';
+        }
+      });
+    }
+
+    document.getElementById('btnReconnect').addEventListener('click', connectMqtt);
+    connectMqtt();
   </script>
 </body>
 </html>
