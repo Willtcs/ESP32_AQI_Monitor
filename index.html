@@ -89,16 +89,6 @@
       font-weight: 400;
       margin-left: 4px;
     }
-    .raw-box {
-      margin-top: 20px;
-      background: rgba(255,255,255,0.04);
-      border-radius: 12px;
-      padding: 12px;
-      font-size: 0.78rem;
-      color: var(--muted);
-      word-break: break-all;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    }
     .empty {
       grid-column: 1 / -1;
       text-align: center;
@@ -127,8 +117,6 @@
     <div id="grid" class="grid">
       <div class="empty">已啟動連線，等待 ESP32-S3 傳送即時數據...</div>
     </div>
-
-    <div id="rawBox" class="raw-box" style="display:none;"></div>
   </div>
 
   <script>
@@ -138,34 +126,37 @@
     const MQTT_PASS = 'willtcs04';
     const TOPIC = 'env_monitor_s3/state';
 
-    // 常見欄位中文名稱與單位對照（沒列到的也會自動顯示）
+    // 要隱藏不顯示的欄位（全部小寫）
+    const HIDDEN_KEYS = new Set([
+      'mqtt',
+      'unit',
+      'ch2oready',
+      'co2ready',
+      'pmready',
+      'tempc' // 已顯示 temp，避免重複；如需保留請刪除此行
+    ]);
+
+    // 欄位中文名稱、單位與小數位數對照
     const FIELD_MAP = {
-      temp: { name: '溫度', unit: '°C' },
-      temperature: { name: '溫度', unit: '°C' },
-      hum: { name: '濕度', unit: '%' },
-      humidity: { name: '濕度', unit: '%' },
-      co2: { name: 'CO₂', unit: 'ppm' },
-      eco2: { name: 'eCO₂', unit: 'ppm' },
-      tvoc: { name: 'TVOC', unit: 'ppb' },
-      voc: { name: 'VOC', unit: '' },
-      pm25: { name: 'PM2.5', unit: 'µg/m³' },
-      pm2_5: { name: 'PM2.5', unit: 'µg/m³' },
-      pm10: { name: 'PM10', unit: 'µg/m³' },
-      pm1: { name: 'PM1.0', unit: 'µg/m³' },
-      pressure: { name: '氣壓', unit: 'hPa' },
-      press: { name: '氣壓', unit: 'hPa' },
-      lux: { name: '光照', unit: 'lx' },
-      light: { name: '光照', unit: 'lx' },
-      rssi: { name: 'Wi-Fi 訊號', unit: 'dBm' },
+      status: { name: '狀態', unit: '' },
       ip: { name: '內網 IP', unit: '' },
-      aqi: { name: 'AQI', unit: '' }
+      temp: { name: '溫度', unit: '°C', digits: 1 },
+      humi: { name: '濕度', unit: '%', digits: 1 },
+      noise: { name: '噪音', unit: 'dB', digits: 1 },
+      pm1: { name: 'PM1.0', unit: 'µg/m³', digits: 0 },
+      pm25: { name: 'PM2.5', unit: 'µg/m³', digits: 0 },
+      pm10: { name: 'PM10', unit: 'µg/m³', digits: 0 },
+      co2: { name: 'CO₂', unit: 'ppm', digits: 0 },
+      voc: { name: 'VOC', unit: '', digits: 0 },
+      nox: { name: 'NOx', unit: '', digits: 0 },
+      ch2oppb: { name: '甲醛 (ppb)', unit: 'ppb', digits: 0 },
+      ch2omg: { name: '甲醛 (mg/m³)', unit: 'mg/m³', digits: 3 }
     };
 
     const statusEl = document.getElementById('status');
     const statusText = document.getElementById('statusText');
     const lastUpdateEl = document.getElementById('lastUpdate');
     const gridEl = document.getElementById('grid');
-    const rawBoxEl = document.getElementById('rawBox');
 
     function setStatus(state, text) {
       statusEl.className = 'status ' + state;
@@ -177,8 +168,19 @@
       for (const [key, val] of Object.entries(data)) {
         if (val !== null && typeof val === 'object') continue;
         const lowerKey = key.toLowerCase();
+
+        // 略過不想顯示的欄位
+        if (HIDDEN_KEYS.has(lowerKey)) continue;
+
         const meta = FIELD_MAP[lowerKey] || { name: key, unit: '' };
-        const displayVal = (typeof val === 'number') ? (Number.isInteger(val) ? val : val.toFixed(1)) : val;
+        let displayVal = val;
+        if (typeof val === 'number') {
+          if (typeof meta.digits === 'number') {
+            displayVal = val.toFixed(meta.digits);
+          } else {
+            displayVal = Number.isInteger(val) ? val : val.toFixed(1);
+          }
+        }
 
         const card = document.createElement('div');
         card.className = 'card';
@@ -214,8 +216,6 @@
 
     client.on('message', (topic, message) => {
       const text = message.toString();
-      rawBoxEl.style.display = 'block';
-      rawBoxEl.textContent = '原始數據：' + text;
       try {
         const json = JSON.parse(text);
         renderData(json);
