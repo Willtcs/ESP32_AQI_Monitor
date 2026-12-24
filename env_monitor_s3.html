@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="環境監測" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>EnvMonitor-S3 環境監測</title>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 20px 16px 40px;
+    }
+    .container { max-width: 600px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+    h1 { font-size: 1.3rem; font-weight: 700; letter-spacing: 0.3px; }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.85rem;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.06);
+      color: var(--muted);
+    }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--warn);
+    }
+    .status.connected .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+    .status.error .dot { background: var(--err); }
+    .meta {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+    .card {
+      background: var(--card);
+      border-radius: 16px;
+      padding: 16px;
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+    .label {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .value {
+      font-size: 1.7rem;
+      font-weight: 700;
+      color: var(--accent);
+      word-break: break-all;
+    }
+    .unit {
+      font-size: 0.9rem;
+      color: var(--muted);
+      font-weight: 400;
+      margin-left: 4px;
+    }
+    .raw-box {
+      margin-top: 20px;
+      background: rgba(255,255,255,0.04);
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      word-break: break-all;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .empty {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--muted);
+      background: var(--card);
+      border-radius: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>EnvMonitor-S3</h1>
+      <div id="status" class="status">
+        <span class="dot"></span>
+        <span id="statusText">連線中...</span>
+      </div>
+    </header>
+
+    <div class="meta">
+      <span>主題：env_monitor_s3/state</span>
+      <span id="lastUpdate">等待數據...</span>
+    </div>
+
+    <div id="grid" class="grid">
+      <div class="empty">已啟動連線，等待 ESP32-S3 傳送即時數據...</div>
+    </div>
+
+    <div id="rawBox" class="raw-box" style="display:none;"></div>
+  </div>
+
+  <script>
+    // ====== EMQX 連線設定 ======
+    const MQTT_URL = 'wss://f11c6cf2.ala.asia-southeast1.emqxsl.com:8084/mqtt';
+    const MQTT_USER = 'willtcs';
+    const MQTT_PASS = 'willtcs04';
+    const TOPIC = 'env_monitor_s3/state';
+
+    // 常見欄位中文名稱與單位對照（沒列到的也會自動顯示）
+    const FIELD_MAP = {
+      temp: { name: '溫度', unit: '°C' },
+      temperature: { name: '溫度', unit: '°C' },
+      hum: { name: '濕度', unit: '%' },
+      humidity: { name: '濕度', unit: '%' },
+      co2: { name: 'CO₂', unit: 'ppm' },
+      eco2: { name: 'eCO₂', unit: 'ppm' },
+      tvoc: { name: 'TVOC', unit: 'ppb' },
+      voc: { name: 'VOC', unit: '' },
+      pm25: { name: 'PM2.5', unit: 'µg/m³' },
+      pm2_5: { name: 'PM2.5', unit: 'µg/m³' },
+      pm10: { name: 'PM10', unit: 'µg/m³' },
+      pm1: { name: 'PM1.0', unit: 'µg/m³' },
+      pressure: { name: '氣壓', unit: 'hPa' },
+      press: { name: '氣壓', unit: 'hPa' },
+      lux: { name: '光照', unit: 'lx' },
+      light: { name: '光照', unit: 'lx' },
+      rssi: { name: 'Wi-Fi 訊號', unit: 'dBm' },
+      ip: { name: '內網 IP', unit: '' },
+      aqi: { name: 'AQI', unit: '' }
+    };
+
+    const statusEl = document.getElementById('status');
+    const statusText = document.getElementById('statusText');
+    const lastUpdateEl = document.getElementById('lastUpdate');
+    const gridEl = document.getElementById('grid');
+    const rawBoxEl = document.getElementById('rawBox');
+
+    function setStatus(state, text) {
+      statusEl.className = 'status ' + state;
+      statusText.textContent = text;
+    }
+
+    function renderData(data) {
+      gridEl.innerHTML = '';
+      for (const [key, val] of Object.entries(data)) {
+        if (val !== null && typeof val === 'object') continue;
+        const lowerKey = key.toLowerCase();
+        const meta = FIELD_MAP[lowerKey] || { name: key, unit: '' };
+        const displayVal = (typeof val === 'number') ? (Number.isInteger(val) ? val : val.toFixed(1)) : val;
+
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.innerHTML = `
+          <div class="label">${meta.name}</div>
+          <div class="value">${displayVal}<span class="unit">${meta.unit}</span></div>
+        `;
+        gridEl.appendChild(card);
+      }
+      const now = new Date();
+      lastUpdateEl.textContent = '更新：' + now.toLocaleTimeString('zh-Hant', { hour12: false });
+    }
+
+    const client = mqtt.connect(MQTT_URL, {
+      username: MQTT_USER,
+      password: MQTT_PASS,
+      clientId: 'env_webapp_' + Math.random().toString(16).slice(2, 10),
+      clean: true,
+      reconnectPeriod: 3000,
+      connectTimeout: 10000
+    });
+
+    client.on('connect', () => {
+      setStatus('connected', '已連線');
+      client.subscribe(TOPIC, (err) => {
+        if (err) setStatus('error', '訂閱失敗');
+      });
+    });
+
+    client.on('reconnect', () => setStatus('', '重連中...'));
+    client.on('error', () => setStatus('error', '連線錯誤'));
+    client.on('offline', () => setStatus('error', '已離線'));
+
+    client.on('message', (topic, message) => {
+      const text = message.toString();
+      rawBoxEl.style.display = 'block';
+      rawBoxEl.textContent = '原始數據：' + text;
+      try {
+        const json = JSON.parse(text);
+        renderData(json);
+      } catch (e) {
+        gridEl.innerHTML = `<div class="empty">收到非 JSON 訊息：${text}</div>`;
+      }
+    });
+  </script>
+</body>
+</html>
